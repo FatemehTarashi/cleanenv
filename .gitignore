@@ -1,0 +1,7 @@
+# Compiled binary
+/cleanenv
+
+# Temporary files
+.cleanenv-tmp-*
+*.tmp
+.DS_Store
