@@ -1,3 +1,5 @@
+<div dir="rtl">
+
 # cleanenv
 
 [English](README.md) | **فارسی**
@@ -5,7 +7,7 @@
 یک ابزار CLI سبک که محیط دبیان/لینوکس را با کشور خروجی VPN هماهنگ نگه می‌دارد.
 
 ## معرفی
-`cleanenv` کشور واقعی خروجی VPN/پروکسی شما را بررسی می‌کند و تنظیمات محیطی دبیان/لینوکس را با آن هماهنگ می‌کند - برای **هر کشور** و **هر سایتی** (محدود به یک سرویس خاص نیست).
+ابزار `cleanenv` کشور واقعی خروجی VPN/پروکسی شما را بررسی می‌کند و تنظیمات محیطی دبیان/لینوکس را با آن هماهنگ می‌کند - برای **هر کشور** و **هر سایتی** (محدود به یک سرویس خاص نیست).
 
 ## امکانات
 - **تشخیص دو‌منبعی و موازی کشور خروجی** (`ipwho.is` و `ipinfo.io`) و شناسایی `split-tunnel`.
@@ -17,35 +19,110 @@
 - **گزارش عیب‌یابی امن (`report`) و خلاصه نهایی**: IP خروجی، اطلاعات پروکسی و آدرس DNS را ماسک می‌کند و در پایان `check`، `report` و `sync` وضعیت نهایی را با `[OK]` / `[WARN]` نشان می‌دهد.
 
 ## نحوه استفاده
+
+بررسی VPN، کشور خروجی، نشت DNS/IPv6، Timezone و `LC_TIME`:
+
+</div>
+
+<div dir="ltr">
+
 ```bash
-# بررسی VPN، کشور خروجی، نشت DNS/IPv6، Timezone و LC_TIME
 ./cleanenv check
+```
 
-# ذخیره snapshot و همگام‌سازی Timezone و LC_TIME با کشور فعلی VPN
+</div>
+
+<div dir="rtl">
+
+ذخیره snapshot و همگام‌سازی Timezone و `LC_TIME` با کشور فعلی VPN:
+
+</div>
+
+<div dir="ltr">
+
+```bash
 ./cleanenv sync
+```
 
-# همگام‌سازی + باز کردن مستقیم هر سایتی در پروفایل تمیز مرورگر
+</div>
+
+<div dir="rtl">
+
+همگام‌سازی و باز کردن مستقیم هر سایتی در پروفایل تمیز مرورگر:
+
+</div>
+
+<div dir="ltr">
+
+```bash
 ./cleanenv sync --url https://example.com
+```
 
-# فقط باز کردن مرورگر با پروفایل ایزوله (بدون تغییر تنظیمات سیستم)
+</div>
+
+<div dir="rtl">
+
+فقط باز کردن مرورگر با پروفایل ایزوله (بدون تغییر تنظیمات سیستم):
+
+</div>
+
+<div dir="ltr">
+
+```bash
 ./cleanenv launch https://example.com
+```
 
-# برگرداندن Timezone و LC_TIME به حالت اولیه
+</div>
+
+<div dir="rtl">
+
+برگرداندن Timezone و `LC_TIME` به حالت اولیه:
+
+</div>
+
+<div dir="ltr">
+
+```bash
 ./cleanenv rollback
+```
 
-# چاپ گزارش عیب‌یابی امن (ماسک کردن IP، اطلاعات پروکسی و DNS)
+</div>
+
+<div dir="rtl">
+
+چاپ گزارش عیب‌یابی امن (ماسک کردن IP، اطلاعات پروکسی و DNS):
+
+</div>
+
+<div dir="ltr">
+
+```bash
 ./cleanenv report
 ```
 
+</div>
+
+<div dir="rtl">
+
 ## بیلد از سورس
 پیش‌نیاز: Go 1.19 به بالا (فقط کتابخانه استاندارد، بدون وابستگی خارجی).
+
+</div>
+
+<div dir="ltr">
 
 ```bash
 go vet ./...
 go build -trimpath -ldflags="-s -w" -o cleanenv .
 ```
 
+</div>
+
+<div dir="rtl">
+
 > **نکته (دبیان):** اگر متغیر `GOROOT` روی `/usr/local/go` بود ولی گو از طریق `apt install golang-go` در `/usr/lib/go` نصب شده است، قبل از دستور بالا `GOROOT=/usr/lib/go` بگذارید.
 
 ## لایسنس
 منتشرشده تحت لایسنس [`MITNC-1.0`](LICENSE) (`LicenseRef-MITNC-1.0`) - مجوز آزاد شبیه MIT برای همه به‌جز Anthropic, PBC.
+
+</div>
