@@ -347,13 +347,13 @@ func printAuditSummary(r AuditReport) {
 
 	if len(issues) == 0 {
 		if g != nil && g.CountryCode != "" && g.Timezone != "" {
-			fmt.Printf("\nAll checks passed (%s | %s) ✅\n", strings.ToUpper(g.CountryCode), g.Timezone)
+			fmt.Printf("\n[OK] All checks passed (%s | %s)\n", strings.ToUpper(g.CountryCode), g.Timezone)
 		} else {
-			fmt.Println("\nAll checks passed ✅")
+			fmt.Println("\n[OK] All checks passed")
 		}
 		return
 	}
-	fmt.Printf("\nAudit finished with issues: %s ⚠️\n", strings.Join(issues, ", "))
+	fmt.Printf("\n[WARN] Audit finished with issues: %s\n", strings.Join(issues, ", "))
 }
 
 func printAudit(r AuditReport, sanitized bool) {
@@ -391,7 +391,7 @@ func printAudit(r AuditReport, sanitized bool) {
 		fmt.Println("[FAIL] Split-tunnel detected: geo sources disagree on country!")
 	}
 	if r.IsBlockedIR {
-		fmt.Println("[FAIL] Exit country is IR (Iran) — connect VPN/proxy to another country first.")
+		fmt.Println("[FAIL] Exit country is IR (Iran) - connect VPN/proxy to another country first.")
 	}
 
 	if len(r.DNSServers) == 0 {
@@ -421,7 +421,7 @@ func printAudit(r AuditReport, sanitized bool) {
 		}
 		fmt.Printf("[WARN] Potential DNS bypass (routed outside tunnel): %s\n", strings.Join(leaked, ", "))
 	} else if r.LocalStubDNS {
-		fmt.Println("[INFO] DNS routing: local stub resolver detected (lo) — upstream routing not verified via /etc/resolv.conf")
+		fmt.Println("[INFO] DNS routing: local stub resolver detected (lo) - upstream routing not verified via /etc/resolv.conf")
 	} else if len(r.TunnelIfaces) > 0 && len(r.DNSServers) > 0 {
 		fmt.Println("[OK]   DNS routing: all nameservers go through tunnel")
 	}
@@ -531,9 +531,9 @@ func runSync(rawURL string, noLaunch bool, force bool) {
 		warnings = append(warnings, "IPv6 leak")
 	}
 	if len(warnings) == 0 {
-		fmt.Printf("\nEnvironment synced successfully (%s | %s) ✅\n", strings.ToUpper(g.CountryCode), g.Timezone)
+		fmt.Printf("\n[OK] Environment synced successfully (%s | %s)\n", strings.ToUpper(g.CountryCode), g.Timezone)
 	} else {
-		fmt.Printf("\nSync completed with warnings: %s ⚠️\n", strings.Join(warnings, ", "))
+		fmt.Printf("\n[WARN] Sync completed with warnings: %s\n", strings.Join(warnings, ", "))
 	}
 }
 

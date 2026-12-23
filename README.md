@@ -2,10 +2,10 @@
 
 **English** | [فارسی](README.fa.md)
 
-**Dynamic VPN environment cleaner for Debian/Linux** — pure Go, zero external dependencies.
+**Dynamic VPN environment cleaner for Debian/Linux** - pure Go, zero external dependencies.
 
 ## Overview
-`cleanenv` inspects your active VPN/proxy exit country and keeps your Debian/Linux environment consistent with it — for **any country** and **any website** (not tied to a specific service).
+`cleanenv` inspects your active VPN/proxy exit country and keeps your Debian/Linux environment consistent with it - for **any country** and **any website** (not tied to a specific service).
 
 ## Features
 - **Parallel dual-source exit geo check** (`ipwho.is` + `ipinfo.io`) with split-tunnel detection.
@@ -14,7 +14,7 @@
 - **Automatic Timezone & `LC_TIME` sync**: validates and matches system timezone (`timedatectl`) and KDE `LC_TIME` (`~/.config/plasma-localerc` under `[Formats]`) to the real exit country.
 - **Atomic Snapshot & Rollback**: writes `~/.config/cleanenv/snapshot.json` atomically once (aborts `sync` if snapshot creation fails) and restores settings safely with `rollback`.
 - **Isolated Browser Launch**: opens `firefox`, `google-chrome`, `chromium`, or `brave-browser` with a dedicated per-country profile, clean `TZ`/`LANG`/`LC_TIME`, validated `http(s)` URLs, and WebRTC/Geolocation leak hardening.
-- **Sanitized Report & Summary**: masks exit IPs, proxy credentials, and DNS server IPs in `report`, and prints a final `✅` / `⚠️` status line in `check`, `report`, and `sync`.
+- **Sanitized Report & Summary**: masks exit IPs, proxy credentials, and DNS server IPs in `report`, and prints a final `[OK]` / `[WARN]` status line in `check`, `report`, and `sync`.
 
 ## Usage
 ```bash
@@ -46,3 +46,6 @@ go build -trimpath -ldflags="-s -w" -o cleanenv .
 ```
 
 > **Note (Debian):** If `GOROOT` points to `/usr/local/go` while `apt install golang-go` installed Go in `/usr/lib/go`, prefix the command with `GOROOT=/usr/lib/go`.
+
+## License
+Licensed under [`MITNC-1.0`](LICENSE) (`LicenseRef-MITNC-1.0`) - permissive MIT-style terms for everyone except Anthropic, PBC.
