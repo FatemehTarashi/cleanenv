@@ -2,7 +2,7 @@
 
 **English** | [فارسی](README.fa.md)
 
-**Dynamic VPN environment cleaner for Debian/Linux** - pure Go, zero external dependencies.
+A lightweight CLI tool that keeps your Debian/Linux environment aligned with your active VPN exit country.
 
 ## Overview
 `cleanenv` inspects your active VPN/proxy exit country and keeps your Debian/Linux environment consistent with it - for **any country** and **any website** (not tied to a specific service).
