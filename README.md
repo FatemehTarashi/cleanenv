@@ -14,7 +14,9 @@ A lightweight CLI tool that keeps your Debian/Linux environment aligned with you
 - **Automatic Timezone & `LC_TIME` sync**: validates and matches system timezone (`timedatectl`) and KDE `LC_TIME` (`~/.config/plasma-localerc` under `[Formats]`) to the real exit country.
 - **Atomic Snapshot & Rollback**: writes `~/.config/cleanenv/snapshot.json` atomically once (aborts `sync` if snapshot creation fails) and restores settings safely with `rollback`.
 - **Isolated Browser Launch**: opens `firefox`, `google-chrome`, `chromium`, or `brave-browser` with a dedicated per-country profile, clean `TZ`/`LANG`/`LC_TIME`, validated `http(s)` URLs, and WebRTC/Geolocation leak hardening.
-- **Sanitized Report & Summary**: masks exit IPs, proxy credentials, and DNS server IPs in `report`, and prints a final `[OK]` / `[WARN]` status line in `check`, `report`, and `sync`.
+- **Sanitized Report & Summary**: masks exit and DNS server IPs; removes proxy credentials, hostnames, URL paths, queries, fragments, and raw geo error details in `report`, and prints a final `[OK]` / `[WARN]` status line in `check`, `report`, and `sync`.
+
+> **Limitations:** DNS and IPv6 checks inspect local routing; they are not end-to-end leak tests or a guarantee of VPN anonymity. Failed lookups, an unverified local DNS stub, and incomplete geo results are reported as warnings.
 
 ## Usage
 ```bash
@@ -41,6 +43,7 @@ A lightweight CLI tool that keeps your Debian/Linux environment aligned with you
 Requirements: Go 1.19+ (standard library only).
 
 ```bash
+go test ./...
 go vet ./...
 go build -trimpath -ldflags="-s -w" -o cleanenv .
 ```

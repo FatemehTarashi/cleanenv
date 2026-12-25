@@ -34,19 +34,21 @@ type Snapshot struct {
 }
 
 type AuditReport struct {
-	TunnelIfaces []string
-	ProxyEnv     map[string]string
-	Geos         []*GeoResult
-	GeoErrors    []string
-	DNSServers   []string
-	LeakedDNS    []string
-	LocalStubDNS bool
-	IPv6Leak     bool
-	IPv6Details  string
-	SystemTZ     string
-	LCTime       string
-	SplitTunnel  bool
-	IsBlockedIR  bool
+	TunnelIfaces  []string
+	ProxyEnv      map[string]string
+	Geos          []*GeoResult
+	GeoErrors     []string
+	DNSServers    []string
+	LeakedDNS     []string
+	LocalStubDNS  bool
+	DNSUnverified bool
+	IPv6Known     bool
+	IPv6Leak      bool
+	IPv6Details   string
+	SystemTZ      string
+	LCTime        string
+	SplitTunnel   bool
+	IsBlockedIR   bool
 }
 
 type localeInfo struct {
@@ -243,8 +245,8 @@ func buildAudit() AuditReport {
 		LCTime:       readLCTime(),
 	}
 
-	r.LeakedDNS, r.LocalStubDNS = detectLeakedDNS(r.DNSServers, r.TunnelIfaces)
-	r.IPv6Leak, r.IPv6Details = detectIPv6Leak(r.TunnelIfaces)
+	r.LeakedDNS, r.LocalStubDNS, r.DNSUnverified = detectLeakedDNS(r.DNSServers, r.TunnelIfaces)
+	r.IPv6Leak, r.IPv6Known, r.IPv6Details = detectIPv6Leak(r.TunnelIfaces)
 
 	providers := []struct {
 		name string
@@ -320,10 +322,15 @@ func runReport() {
 	printAuditSummary(r)
 }
 
-func printAuditSummary(r AuditReport) {
+func auditIssues(r AuditReport) []string {
 	var issues []string
 	if len(r.Geos) == 0 {
 		issues = append(issues, "no geo response")
+	} else if len(r.Geos) < 2 || len(r.GeoErrors) > 0 {
+		issues = append(issues, "incomplete geo verification")
+	}
+	if len(r.TunnelIfaces) == 0 {
+		issues = append(issues, "no tunnel interfaces detected")
 	}
 	if r.SplitTunnel {
 		issues = append(issues, "split-tunnel")
@@ -334,22 +341,38 @@ func printAuditSummary(r AuditReport) {
 	if len(r.LeakedDNS) > 0 {
 		issues = append(issues, "DNS bypass")
 	}
+	if r.DNSUnverified || r.LocalStubDNS {
+		issues = append(issues, "DNS routing not fully verified")
+	}
 	if r.IPv6Leak {
 		issues = append(issues, "IPv6 leak")
 	}
+	if !r.IPv6Known {
+		issues = append(issues, "IPv6 routing not fully verified")
+	}
 	g := primaryGeo(r)
-	if g != nil && g.Timezone != "" && r.SystemTZ != g.Timezone {
-		issues = append(issues, "timezone mismatch")
+	if g != nil {
+		if g.Timezone == "" || !isValidTimezone(g.Timezone) {
+			issues = append(issues, "exit timezone not verified")
+		} else if r.SystemTZ != g.Timezone {
+			issues = append(issues, "timezone mismatch")
+		}
 	}
 	if strings.Contains(strings.ToLower(r.LCTime), "fa_ir") {
 		issues = append(issues, "fa_IR LC_TIME")
 	}
 
+	return issues
+}
+
+func printAuditSummary(r AuditReport) {
+	issues := auditIssues(r)
+	g := primaryGeo(r)
 	if len(issues) == 0 {
 		if g != nil && g.CountryCode != "" && g.Timezone != "" {
-			fmt.Printf("\n[OK] All checks passed (%s | %s)\n", strings.ToUpper(g.CountryCode), g.Timezone)
+			fmt.Printf("\n[OK] No issues detected by audit checks (%s | %s)\n", strings.ToUpper(g.CountryCode), g.Timezone)
 		} else {
-			fmt.Println("\n[OK] All checks passed")
+			fmt.Println("\n[OK] No issues detected by audit checks")
 		}
 		return
 	}
@@ -384,6 +407,9 @@ func printAudit(r AuditReport, sanitized bool) {
 			g.Source, ip, g.Country, g.CountryCode, g.Timezone)
 	}
 	for _, e := range r.GeoErrors {
+		if sanitized {
+			e = sanitizeGeoError(e)
+		}
 		fmt.Printf("[WARN] Geo error: %s\n", e)
 	}
 
@@ -420,16 +446,23 @@ func printAudit(r AuditReport, sanitized bool) {
 			}
 		}
 		fmt.Printf("[WARN] Potential DNS bypass (routed outside tunnel): %s\n", strings.Join(leaked, ", "))
-	} else if r.LocalStubDNS {
-		fmt.Println("[INFO] DNS routing: local stub resolver detected (lo) - upstream routing not verified via /etc/resolv.conf")
-	} else if len(r.TunnelIfaces) > 0 && len(r.DNSServers) > 0 {
+	}
+	if r.LocalStubDNS {
+		fmt.Println("[WARN] DNS routing: local stub resolver detected (lo) - upstream routing not verified via /etc/resolv.conf")
+	}
+	if r.DNSUnverified {
+		fmt.Println("[WARN] DNS routing: could not verify all configured nameservers against a tunnel")
+	}
+	if len(r.LeakedDNS) == 0 && !r.LocalStubDNS && !r.DNSUnverified && len(r.TunnelIfaces) > 0 && len(r.DNSServers) > 0 {
 		fmt.Println("[OK]   DNS routing: all nameservers go through tunnel")
 	}
 
 	if r.IPv6Leak {
 		fmt.Printf("[FAIL] IPv6 leak risk: %s\n", r.IPv6Details)
+	} else if !r.IPv6Known {
+		fmt.Printf("[WARN] IPv6 routing not fully verified: %s\n", r.IPv6Details)
 	} else {
-		fmt.Printf("[OK]   IPv6: no public leak (%s)\n", r.IPv6Details)
+		fmt.Printf("[OK]   IPv6: no outside-tunnel default route detected (%s)\n", r.IPv6Details)
 	}
 
 	g := primaryGeo(r)
@@ -527,8 +560,17 @@ func runSync(rawURL string, noLaunch bool, force bool) {
 	if len(r.LeakedDNS) > 0 {
 		warnings = append(warnings, "DNS bypass")
 	}
+	if r.DNSUnverified || r.LocalStubDNS {
+		warnings = append(warnings, "DNS routing not fully verified")
+	}
 	if r.IPv6Leak {
 		warnings = append(warnings, "IPv6 leak")
+	}
+	if !r.IPv6Known {
+		warnings = append(warnings, "IPv6 routing not fully verified")
+	}
+	if len(r.Geos) < 2 || len(r.GeoErrors) > 0 {
+		warnings = append(warnings, "incomplete geo verification")
 	}
 	if len(warnings) == 0 {
 		fmt.Printf("\n[OK] Environment synced successfully (%s | %s)\n", strings.ToUpper(g.CountryCode), g.Timezone)
@@ -899,27 +941,40 @@ func detectProxyEnv() map[string]string {
 	return m
 }
 
+// Keep only a recognized proxy scheme, masked address/hostname and port.
 func sanitizeProxyURL(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Host == "" {
+	if err != nil || u.Hostname() == "" {
 		return "redacted"
 	}
-	if u.User != nil {
-		u.User = url.User("redacted")
+	switch u.Scheme {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return "redacted"
 	}
-	host := u.Hostname()
-	if addr, err := netip.ParseAddr(host); err == nil {
-		masked := maskIP(addr.String())
+	host := "redacted"
+	if addr, err := netip.ParseAddr(u.Hostname()); err == nil {
+		addr = addr.Unmap()
+		host = maskIP(addr.String())
 		if addr.Is6() {
-			masked = "[" + masked + "]"
-		}
-		if port := u.Port(); port != "" {
-			u.Host = masked + ":" + port
-		} else {
-			u.Host = masked
+			host = "[" + host + "]"
 		}
 	}
-	return u.String()
+	if port := u.Port(); port != "" {
+		host += ":" + port
+	}
+	return u.Scheme + "://" + host
+}
+
+// Transport and decoding errors can include URLs, addresses, or response data.
+func sanitizeGeoError(detail string) string {
+	source, _, _ := strings.Cut(detail, ":")
+	switch source {
+	case "ipwho.is", "ipinfo.io":
+		return source + ": details omitted in sanitized report"
+	default:
+		return "details omitted in sanitized report"
+	}
 }
 
 func readResolvConf() []string {
@@ -939,9 +994,16 @@ func readResolvConf() []string {
 	return servers
 }
 
-func detectLeakedDNS(servers []string, tunnels []string) ([]string, bool) {
-	if len(tunnels) == 0 {
-		return nil, false
+func detectLeakedDNS(servers []string, tunnels []string) ([]string, bool, bool) {
+	return assessDNSRoutes(servers, tunnels, func(ns string) (string, error) {
+		out, err := exec.Command("ip", "route", "get", ns).Output()
+		return string(out), err
+	})
+}
+
+func assessDNSRoutes(servers, tunnels []string, route func(string) (string, error)) ([]string, bool, bool) {
+	if len(tunnels) == 0 || len(servers) == 0 {
+		return nil, false, true
 	}
 	tunSet := make(map[string]bool, len(tunnels))
 	for _, t := range tunnels {
@@ -949,21 +1011,31 @@ func detectLeakedDNS(servers []string, tunnels []string) ([]string, bool) {
 	}
 	var leaked []string
 	localStub := false
+	unverified := false
 	for _, ns := range servers {
-		out, err := exec.Command("ip", "route", "get", ns).Output()
-		if err != nil {
+		if _, err := netip.ParseAddr(ns); err != nil {
+			unverified = true
 			continue
 		}
-		dev := parseRouteDev(string(out))
+		out, err := route(ns)
+		if err != nil {
+			unverified = true
+			continue
+		}
+		dev := parseRouteDev(out)
+		if dev == "" {
+			unverified = true
+			continue
+		}
 		if dev == "lo" {
 			localStub = true
 			continue
 		}
-		if dev != "" && !tunSet[dev] {
+		if !tunSet[dev] {
 			leaked = append(leaked, fmt.Sprintf("%s (via %s)", ns, dev))
 		}
 	}
-	return leaked, localStub
+	return leaked, localStub, unverified
 }
 
 func parseRouteDev(s string) string {
@@ -976,14 +1048,18 @@ func parseRouteDev(s string) string {
 	return ""
 }
 
-func detectIPv6Leak(tunnels []string) (bool, string) {
+func detectIPv6Leak(tunnels []string) (bool, bool, string) {
 	out, err := exec.Command("ip", "-6", "route", "show", "default").Output()
 	if err != nil {
-		return false, "could not query ip -6 route"
+		return false, false, "could not query ip -6 route"
 	}
-	s := strings.TrimSpace(string(out))
+	return assessIPv6Routes(string(out), tunnels)
+}
+
+func assessIPv6Routes(out string, tunnels []string) (bool, bool, string) {
+	s := strings.TrimSpace(out)
 	if s == "" {
-		return false, "no IPv6 default route"
+		return false, true, "no IPv6 default route"
 	}
 	tunSet := make(map[string]bool, len(tunnels))
 	for _, t := range tunnels {
@@ -993,6 +1069,7 @@ func detectIPv6Leak(tunnels []string) (bool, string) {
 	var leakDevs []string
 	seenTunnel := map[string]bool{}
 	seenLeak := map[string]bool{}
+	unverified := false
 	for _, line := range strings.Split(s, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -1000,6 +1077,7 @@ func detectIPv6Leak(tunnels []string) (bool, string) {
 		}
 		dev := parseRouteDev(line)
 		if dev == "" {
+			unverified = true
 			continue
 		}
 		if tunSet[dev] {
@@ -1015,12 +1093,15 @@ func detectIPv6Leak(tunnels []string) (bool, string) {
 		}
 	}
 	if len(leakDevs) > 0 {
-		return true, "IPv6 default route via " + strings.Join(leakDevs, ", ") + " (outside tunnel)"
+		return true, !unverified, "IPv6 default route via " + strings.Join(leakDevs, ", ") + " (outside tunnel)"
+	}
+	if unverified {
+		return false, false, "could not parse all IPv6 default routes"
 	}
 	if len(tunnelDevs) > 0 {
-		return false, "IPv6 default route via " + strings.Join(tunnelDevs, ", ")
+		return false, true, "IPv6 default route via " + strings.Join(tunnelDevs, ", ")
 	}
-	return false, "no IPv6 default route"
+	return false, false, "could not determine IPv6 default route"
 }
 
 func httpGetJSON(target string) ([]byte, error) {
@@ -1094,6 +1175,7 @@ func maskIP(ip string) string {
 	if err != nil {
 		return "redacted"
 	}
+	addr = addr.Unmap()
 	if addr.Is4() {
 		a := addr.As4()
 		return fmt.Sprintf("%d.%d.x.x", a[0], a[1])
